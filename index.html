@@ -3529,12 +3529,16 @@ function nextMarker(){
   return "";
 }
 const under3m = d => d < addMonths(3);
+/* 2026/12/11：狀況記「打疫苗」後 24 小時內，未滿 39°C 的發燒改成較溫和的提醒（39°C 以上照舊紅色） */
+const vaxH = t => { const T=pdt(t).getTime(); let h=null; DATA.logs.forEach(v=>{ if(v.k==="note" && (v.tags||[]).some(x=>/疫苗/.test(x))){ const d=(T-pdt(v.t).getTime())/3600000; if(d>=0 && d<=24 && (h===null||d<h)) h=d; } }); return h; };
+const vaxSoft = l => l.k==="temp" && l.c<39 && vaxH(l.t)!==null;
+const vaxBox = l => `<div class="alertbox soft"><b>${hm(l.t)} 體溫 ${l.c.toFixed(1)}°C：打疫苗後約 ${Math.round(vaxH(l.t))} 小時</b><span>疫苗引起的發燒通常打完 12 小時內開始、持續 1–2 天。未滿 3 個月還是先打電話問打疫苗的診所。以下任一項直接急診（三總內湖 (02)8792-3311）：39°C 以上、喝奶明顯變少、很難叫醒或軟趴趴、一直哭安撫不了、呼吸急促費力、抽搐。6 個月以下耳溫不準，請量肛溫確認。打完超過 24 小時還在燒，這則會變回紅色。</span></div>`;
 function renderJudgeTop(){
   const box=$("feverRule2"); if(!box) return;
   const since=now().getTime()-12*3600000;
   const lt=DATA.logs.filter(l=>l.k==="temp" && pdt(l.t).getTime()>=since).sort((a,b)=>a.t<b.t?1:-1)[0];
   let last="";
-  if(lt){ const hi=lt.c>=38; last=`<div class="lastt">最近一次：${fmt(lt.t)} ${hm(lt.t)} ${esc(lt.m||"")} ${hi?`<b>${lt.c.toFixed(1)}°C</b>`:`${lt.c.toFixed(1)}°C`}${hi&&under3m(pdt(lt.t))?"：<b>符合「立刻就醫」</b>"+TACT.t2.replace(/<span class="tnote">.*?<\/span>/,""):hi?"：發燒，往下對照各層。":"：沒有發燒。"}</div>`; }
+  if(lt){ const hi=lt.c>=38; last=`<div class="lastt">最近一次：${fmt(lt.t)} ${hm(lt.t)} ${esc(lt.m||"")} ${hi?`<b>${lt.c.toFixed(1)}°C</b>`:`${lt.c.toFixed(1)}°C`}${hi&&vaxSoft(lt)?"：打疫苗後 24 小時內，看「今天」頁的提醒。":hi&&under3m(pdt(lt.t))?"：<b>符合「立刻就醫」</b>"+TACT.t2.replace(/<span class="tnote">.*?<\/span>/,""):hi?"：發燒，往下對照各層。":"：沒有發燒。"}</div>`; }
   box.innerHTML = feverHTML() + last + `<div class="tacts"><button type="button" data-sheetgo="temp">記一筆體溫</button><button type="button" data-sheetgo="note">記一筆狀況</button></div>`;
 }
 function feverHTML(){
@@ -3618,7 +3622,7 @@ function renderAlerts(){
   const n=now(), box=$("alerts"); const out=[];
   const since=n.getTime()-24*3600000;
   DATA.logs.filter(l=>pdt(l.t).getTime()>=since && isAlert(l)).sort((a,b)=>a.t<b.t?1:-1).forEach(l=>{
-    if(l.k==="temp"){ out.push(under3m(pdt(l.t)) ? `<div class="alertbox"><b>${hm(l.t)} 體溫 ${l.c.toFixed(1)}°C：未滿 3 個月，請立刻就醫</b><span>夜間直接去急診（三總內湖 (02)8792-3311）。如果已經看過醫生，可以忽略這則提醒。</span></div>` : `<div class="alertbox soft"><b>${hm(l.t)} 體溫 ${l.c.toFixed(1)}°C</b><span>看「醫療」頁判斷要不要就醫。</span></div>`); }
+    if(l.k==="temp"){ out.push(vaxSoft(l) ? vaxBox(l) : under3m(pdt(l.t)) ? `<div class="alertbox"><b>${hm(l.t)} 體溫 ${l.c.toFixed(1)}°C：未滿 3 個月，請立刻就醫</b><span>夜間直接去急診（三總內湖 (02)8792-3311）。如果已經看過醫生，可以忽略這則提醒。</span></div>` : `<div class="alertbox soft"><b>${hm(l.t)} 體溫 ${l.c.toFixed(1)}°C</b><span>看「醫療」頁判斷要不要就醫。</span></div>`); }
     if(l.k==="diaper") out.push(`<div class="alertbox"><b>${hm(l.t)} ${l.color?`大便卡 ${l.color} 號：顏色異常`:"便便標記不正常"}</b><span>${l.color?"請盡快帶淩淵看兒科，並把大便照片給醫師看。":"拍照給醫師看；顏色灰白、淡黃、偏淺（大便卡 1–6 號）請盡快看兒科。"}</span></div>`);
   });
   const lf=lastFeed();
@@ -3817,7 +3821,7 @@ function openSheet(kind){
      <div class="acts"><button type="button" class="btn ghost" data-close>取消</button><button type="button" class="btn" data-save="todo">加入</button></div><p class="msg err" id="sheetMsg"></p>`;
   } else if(kind==="note"){
     h = `<h3 id="sheetTitle">狀況</h3>
-     ${optBtns("tags",[["溢奶","溢奶"],["吐奶","吐奶"],["打嗝","打嗝"],["哭鬧","哭鬧"],["鼻塞","鼻塞"],["皮膚","皮膚"],["含乳困難","含乳困難"],["乳頭痛","乳頭痛"],["其他","其他"]],[],true)}
+     ${optBtns("tags",[["溢奶","溢奶"],["吐奶","吐奶"],["打嗝","打嗝"],["哭鬧","哭鬧"],["鼻塞","鼻塞"],["皮膚","皮膚"],["含乳困難","含乳困難"],["乳頭痛","乳頭痛"],["打疫苗","打疫苗"],["其他","其他"]],[],true)}
      <label class="f" for="s-text">說明<input type="text" id="s-text" maxlength="120" placeholder="例 餵完 10 分鐘溢奶一口"></label>
      ${dtInput("s-t")}${acts}`;
   }
@@ -3906,7 +3910,7 @@ function saveSheet(kind){
   if(kind==="pump"){ const ml=+$("s-ml").value; if(!ml||ml<1||ml>500) return err("請填 ml"); l.ml=ml; l.store=getOpt("store"); }
   if(kind==="diaper"){ const dk=getOpt("dk"); if(!dk.length) return err("選濕或便"); l.wet=dk.includes("wet"); l.poop=dk.includes("poop"); const pa=getOpt("pa"); if(l.poop && pa) l.pa=pa; const o0=editId&&DATA.logs.find(x=>x.id===editId); if(l.poop && o0 && o0.pq) l.pq=o0.pq; }
   if(kind==="sleep"){ const en=$("s-end").value; const o0=editId&&DATA.logs.find(x=>x.id===editId); if(o0 && !o0.end && !en){ l.end=null; } else { if(!en || pdt(en)<=pdt(t)) return err("醒來時間要晚於開始"); l.end=en; } }
-  if(kind==="temp"){ const c=+$("s-c").value; if(!c||c<34||c>43) return err("請填 34–43 之間的體溫"); l.c=c; l.m=getOpt("m"); if(c>=38 && under3m(pdt(t))) alert="未滿 3 個月、體溫 38.0°C 以上：請立刻就醫（夜間直接去急診）。"; else if(c>=38) alert="發燒了：請看「醫療」頁判斷要不要就醫。"; if(l.m==="耳溫" && ageDaysAt(pdt(t))<183) alert += (alert?" ":"")+"6 個月以下耳溫不可靠，建議改量肛溫。"; }
+  if(kind==="temp"){ const c=+$("s-c").value; if(!c||c<34||c>43) return err("請填 34–43 之間的體溫"); l.c=c; l.m=getOpt("m"); if(c>=38 && c<39 && under3m(pdt(t)) && vaxH(t)!==null) alert="打疫苗後 24 小時內：先打電話問打疫苗的診所；39°C 以上、喝奶明顯變少、很難叫醒、一直哭安撫不了、呼吸費力或抽搐，直接急診。"; else if(c>=38 && under3m(pdt(t))) alert="未滿 3 個月、體溫 38.0°C 以上：請立刻就醫（夜間直接去急診）。"; else if(c>=38) alert="發燒了：請看「醫療」頁判斷要不要就醫。"; if(l.m==="耳溫" && ageDaysAt(pdt(t))<183) alert += (alert?" ":"")+"6 個月以下耳溫不可靠，建議改量肛溫。"; }
   if(kind==="med"){
     const sel=getOpt("mname")||[], other=($("s-mname").value||"").trim().slice(0,30), dose=($("s-dose").value||"").trim().slice(0,30), gapRaw=($("s-gap").value||"").trim(), gap=Math.round(+gapRaw||0);
     if(sel.includes("其他") && !other) return err("選了「其他」，請填藥名");
